@@ -31,15 +31,23 @@ const PORT = 3000;
 
 app.use(express.json({ limit: "10mb" }));
 
-// API to generate sermon material (supports both /api/generate-ceramah and /generate-ceramah)
-app.post(["/api/generate-ceramah", "/generate-ceramah"], async (req, res) => {
-    const { theme, style, userApiKey } = req.body;
-    const headerApiKey = req.headers["x-api-key"] as string | undefined;
-    const apiKeyToUse = userApiKey || headerApiKey;
+// Middleware to normalize Netlify function path routing
+app.use((req, res, next) => {
+  if (req.url.startsWith("/.netlify/functions/api")) {
+    req.url = req.url.replace("/.netlify/functions/api", "") || "/";
+  }
+  next();
+});
 
-    if (!theme) {
-      return res.status(400).json({ error: "Tema ceramah harus diisi." });
-    }
+// API to generate sermon material (supports Netlify, Vercel, and local dev)
+app.post(
+  [
+    "/api/generate-ceramah",
+    "/generate-ceramah",
+    "/.netlify/functions/api/generate-ceramah",
+    "/.netlify/functions/api/api/generate-ceramah"
+  ],
+  async (req, res) => {
 
     try {
       const ai = getAiClient(apiKeyToUse);
