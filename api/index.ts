@@ -48,8 +48,19 @@ app.post(
     "/.netlify/functions/api/api/generate-ceramah"
   ],
   async (req, res) => {
-
     try {
+      const body = req.body || {};
+      const { theme, style } = body;
+      const userApiKey = body.userApiKey;
+      const headerApiKey = req.headers ? (req.headers["x-api-key"] as string | undefined) : undefined;
+      const apiKeyToUse = (typeof userApiKey === "string" && userApiKey.trim()) 
+        ? userApiKey.trim() 
+        : ((typeof headerApiKey === "string" && headerApiKey.trim()) ? headerApiKey.trim() : undefined);
+
+      if (!theme) {
+        return res.status(400).json({ error: "Tema ceramah harus diisi." });
+      }
+
       const ai = getAiClient(apiKeyToUse);
 
       const systemInstruction = `Anda adalah seorang Senior Ulama Akademisi dan Ahli Metodologi Dakwah yang menguasai Kitab-Kitab Turats klasik (Tafsir, Hadis, Fikih, Tazkiyatun Nufus). 
@@ -111,7 +122,7 @@ Berikan respon dalam format JSON yang valid dan lengkap sesuai skema yang dimint
               arabic: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
-                description: "Perluasan kata kunci bahasa Arab yang tepat dan umum di kitab turats (minimal 5 kata, contoh: الصber, Şukr)"
+                description: "Perluasan kata kunci bahasa Arab yang tepat dan umum di kitab turats (minimal 5 kata, contoh: الصبر, الشكر)"
               }
             },
             required: ["indonesian", "arabic"]
@@ -206,7 +217,7 @@ Berikan respon dalam format JSON yang valid dan lengkap sesuai skema yang dimint
       };
 
       // Helper function to retry content generation with exponential backoff
-      const generateWithRetry = async (retries = 3, initialDelay = 2500) => {
+      const generateWithRetry = async (retries = 4, initialDelay = 2000) => {
         let lastError: any = null;
         let delay = initialDelay;
 
@@ -214,7 +225,7 @@ Berikan respon dalam format JSON yang valid dan lengkap sesuai skema yang dimint
           try {
             console.log(`Menghubungi Gemini API (Percobaan ${attempt}/${retries})...`);
             const response = await ai.models.generateContent({
-              model: "gemini-3.5-flash",
+              model: "gemini-2.5-flash",
               contents: prompt,
               config: {
                 systemInstruction,
@@ -228,7 +239,6 @@ Berikan respon dalam format JSON yang valid dan lengkap sesuai skema yang dimint
             lastError = err;
             console.error(`Gagal pada percobaan ${attempt}:`, err.message || err);
             
-            // Check if transient error (503, 429, or model overloaded)
             const errStr = JSON.stringify(err).toLowerCase();
             const isTransient = 
               err.status === "UNAVAILABLE" || 
@@ -246,15 +256,15 @@ Berikan respon dalam format JSON yang valid dan lengkap sesuai skema yang dimint
               throw err;
             }
 
-            console.log(`Mengalami kendala beban tinggi dari server Google. Menunggu ${delay}ms sebelum mencoba lagi...`);
+            console.log(`Mengalami kendala beban tinggi. Menunggu ${delay}ms...`);
             await new Promise((resolve) => setTimeout(resolve, delay));
-            delay *= 2; // exponential backoff
+            delay *= 2;
           }
         }
         throw lastError;
       };
 
-      const result = await generateWithRetry(4, 2000); // 4 retries for extra robustness!
+      const result = await generateWithRetry(4, 2000);
 
       const text = result.text;
       if (!text) {
@@ -284,32 +294,33 @@ Berikan respon dalam format JSON yang valid dan lengkap sesuai skema yang dimint
 
       res.status(statusCode).json({ error: errorMsg });
     }
-  });
+  }
+);
 
-  // Serve static assets or configure Vite/Vercel (only in non-Vercel environment)
-  async function startServer() {
-    if (!process.env.VERCEL && !process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
-      if (process.env.NODE_ENV !== "production") {
-        const { createServer: createViteServer } = await import("vite");
-        const vite = await createViteServer({
-          server: { middlewareMode: true },
-          appType: "spa",
-        });
-        app.use(vite.middlewares);
-      } else {
-        const distPath = path.join(process.cwd(), "dist");
-        app.use(express.static(distPath));
-        app.get("*", (req, res) => {
-          res.sendFile(path.join(distPath, "index.html"));
-        });
-      }
-
-      app.listen(PORT, "0.0.0.0", () => {
-        console.log(`Server is running on http://0.0.0.0:${PORT}`);
+// Serve static assets or configure Vite/Vercel (only in non-Vercel environment)
+async function startServer() {
+  if (!process.env.VERCEL && !process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    if (process.env.NODE_ENV !== "production") {
+      const { createServer: createViteServer } = await import("vite");
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: "spa",
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.join(process.cwd(), "dist");
+      app.use(express.static(distPath));
+      app.get("*", (req, res) => {
+        res.sendFile(path.join(distPath, "index.html"));
       });
     }
+
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server is running on http://0.0.0.0:${PORT}`);
+    });
   }
+}
 
-  startServer();
+startServer();
 
-  export default app;
+export default app;
