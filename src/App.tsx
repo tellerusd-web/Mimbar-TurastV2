@@ -259,8 +259,7 @@ Pastikan naskah kaya akan ayat Al-Qur'an (dengan sanad/tafsir), hadis shahih (de
       ]
     };
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+    const candidateModels = ["gemini-3.6-flash", "gemini-flash-latest", "gemini-3.1-flash-lite"];
       contents: prompt,
       config: {
         systemInstruction,
