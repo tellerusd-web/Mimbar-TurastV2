@@ -259,16 +259,33 @@ Pastikan naskah kaya akan ayat Al-Qur'an (dengan sanad/tafsir), hadis shahih (de
       ]
     };
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        responseSchema,
-        temperature: 0.2,
-      },
-    });
+   const candidateModels = ["gemini-3.6-flash", "gemini-flash-latest", "gemini-3.1-flash-lite"];
+    let lastError: any = null;
+
+    for (const modelName of candidateModels) {
+      try {
+        console.log(`[Client-Side] Menghubungi Gemini API dengan model ${modelName}...`);
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            responseSchema,
+            temperature: 0.2,
+          },
+        });
+
+        if (response.text) {
+          return JSON.parse(response.text.trim());
+        }
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`[Client-Side] Gagal dengan model ${modelName}:`, err.message || err);
+      }
+    }
+
+    throw lastError || new Error("Gagal menghasilkan konten dari seluruh pilihan model Gemini API.");
 
     if (!response.text) {
       throw new Error("Gagal menghasilkan konten dari Gemini API.");
